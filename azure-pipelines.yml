@@ -1,0 +1,46 @@
+trigger:
+  branches:
+    include:
+      - main
+
+pool:
+  vmImage: 'ubuntu-latest'
+
+variables:
+  ACR_NAME: nodejsacr001
+  IMAGE_NAME: nodejsapp
+  TAG: latest
+
+steps:
+
+- task: AzureCLI@2
+  inputs:
+    azureSubscription: 'AZ-Service-Connection'
+    scriptType: 'bash'
+    scriptLocation: 'inlineScript'
+    workingDirectory: 'terraform'
+    inlineScript: |
+      echo "Initializing Terraform..."
+      terraform init
+
+      echo "Validating Terraform..."
+      terraform validate
+
+      echo "Planning Terraform..."
+      terraform plan -out=tfplan
+
+      echo "Applying Terraform plan..."
+      terraform apply -auto-approve tfplan
+
+- task: AzureCLI@2
+  inputs:
+    azureSubscription: 'AZ-Service-Connection'
+    scriptType: 'bash'
+    scriptLocation: 'inlineScript'
+    workingDirectory: 'nodejs-app'
+    inlineScript: |
+      az acr login --name $(ACR_NAME)
+      docker build -t $(IMAGE_NAME) .
+      docker tag $(IMAGE_NAME) $(ACR_NAME).azurecr.io/$(IMAGE_NAME):$(TAG)
+      docker push $(ACR_NAME).azurecr.io/$(IMAGE_NAME):$(TAG)
+      az containerapp update --name $CONTAINER_APP --resource-group $RESOURCE_GROUP --image $ACR_NAME.azurecr.io/$IMAGE_NAME:$TAG
